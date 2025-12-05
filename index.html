@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Modsmith Tycoon — симулятор разработчика модов</title>
+  <style>
+    :root {
+      --bg: #0b0f16;
+      --panel: #121826;
+      --accent: #4f8cff;
+      --accent-2: #98f5e1;
+      --text: #e6edf7;
+      --muted: #9aa7bd;
+      --danger: #ff5d5d;
+      --warn: #ffbf69;
+      --good: #7bd88f;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      height: 100%; background: var(--bg); color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 320px 1fr 320px;
+      grid-template-rows: 60px 1fr 180px;
+      grid-template-areas:
+        "topbar topbar topbar"
+        "sidebar canvas rightbar"
+        "footer footer footer";
+      height: 100%;
+    }
+    header {
+      grid-area: topbar;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; background: linear-gradient(90deg, #0d1422, #121826);
+      border-bottom: 1px solid #1c2436;
+    }
+    header h1 {
+      margin: 0; font-size: 16px; letter-spacing: 0.3px; color: var(--muted);
+    }
+    header .stats {
+      display: flex; gap: 14px; align-items: center;
+    }
+    .stat {
+      display: flex; gap: 8px; align-items: center; padding: 6px 10px;
+      background: #0f1626; border: 1px solid #1c2436; border-radius: 8px;
+      font-size: 13px;
+    }
+    .badge {
+      padding: 2px 6px; border-radius: 6px; font-size: 12px; color: #06101f;
+      background: var(--accent-2); font-weight: 700;
+    }
+    .danger { background: var(--danger); color: #1b0a0a; }
+    .warn { background: var(--warn); color: #1b150a; }
+    .good { background: var(--good); color: #0a120b; }
+    aside#sidebar {
+      grid-area: sidebar; padding: 12px; background: var(--panel);
+      border-right: 1px solid #1c2436; overflow: auto;
+    }
+    #canvasWrap {
+      grid-area: canvas; position: relative; background: #0c1322;
+    }
+    #gameCanvas { width: 100%; height: 100%; display: block; }
+    aside#rightbar {
+      grid-area: rightbar; padding: 12px; background: var(--panel);
+      border-left: 1px solid #1c2436; overflow: auto;
+    }
+    footer {
+      grid-area: footer; padding: 12px; display: grid;
+      grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+      background: #0d1422; border-top: 1px solid #1c2436;
+    }
+    .card {
+      background: #0f1626; border: 1px solid #1c2436; border-radius: 10px;
+      padding: 12px; margin-bottom: 12px;
+    }
+    .card h3 {
+      margin: 0 0 8px 0; font-size: 14px; color: var(--muted);
+    }
+    .item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px; border-radius: 8px; background: #0d1525;
+      border: 1px dashed #20304a; margin-bottom: 8px; font-size: 13px;
+    }
+    .item .controls { display: flex; gap: 8px; }
+    button {
+      background: var(--accent); color: white; border: none; border-radius: 8px;
+      padding: 8px 10px; cursor: pointer; font-weight: 700; font-size: 13px;
+    }
+    button.secondary { background: #24324a; color: var(--text); }
+    button.ghost { background: transparent; border: 1px solid #20304a; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .input-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    input, select {
+      width: 100%; background: #0e1524; color: var(--text); border: 1px solid #1c2436;
+      border-radius: 8px; padding: 8px; font-size: 13px;
+    }
+    .log {
+      height: 160px; overflow: auto; background: #0e1628; border: 1px solid #1c2436;
+      border-radius: 8px; padding: 8px; font-size: 12px; color: var(--muted);
+    }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+      border: 1px solid #1f2b42; background: #0c1322; color: var(--muted);
+      margin-right: 6px; margin-bottom: 6px;
+    }
+    .note {
+      font-size: 12px; color: var(--muted); background: #0b1322; border-left: 3px solid var(--accent);
+      padding: 10px; border-radius: 8px; margin-bottom: 12px;
+    }
+    .meter {
+      height: 8px; background: #0d1525; border: 1px solid #20304a; border-radius: 999px; overflow: hidden;
+    }
+    .meter > div { height: 100%; }
+    .meter .green { background: #28c76f; }
+    .meter .orange { background: #ff9f43; }
+    .meter .red { background: #ea5455; }
+    .divider { height: 1px; background: #1c2436; margin: 12px 0; }
+    .small { font-size: 12px; color: var(--muted); }
+    .center { text-align: center; }
+    .hidden { display: none !important; }
+    /* Tooltip for canvas entities */
+    #tooltip {
+      position: absolute; pointer-events: none; background: #0f1626; color: var(--text);
+      border: 1px solid #1c2436; border-radius: 8px; padding: 6px 8px; font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35); transform: translate(-50%, -120%);
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Modsmith Tycoon · вымышленный симулятор</h1>
+    <div class="stats">
+      <div class="stat"><span>Баланс:</span><strong id="money">$100</strong></div>
+      <div class="stat"><span>Репутация:</span><strong id="rep">0</strong></div>
+      <div class="stat"><span>Риск:</span><strong id="risk">0%</strong></div>
+      <div class="stat"><span>Спринт:</span><strong id="sprint">День 1</strong></div>
+      <div class="stat"><span class="badge warn">Fiction only</span></div>
+    </div>
+  </header>
+
+  <aside id="sidebar">
+    <div class="card">
+      <h3>Игры (выбор контракта)</h3>
+      <div class="note">
+        Это игровая вселенная. Никаких реальных читов или обходов античитов. Ты собираешь «мод‑пакеты» с визуальными и обучающими модулями.
+      </div>
+      <div id="gamesList"></div>
+    </div>
+
+    <div class="card">
+      <h3>Дерево навыков</h3>
+      <div id="skills" class="row"></div>
+      <div class="divider"></div>
+      <div class="row">
+        <button id="learnBtn" class="secondary">Учиться (+навык)</button>
+        <button id="auditBtn" class="ghost">Аудит безопасности</button>
+        <button id="licenseBtn" class="ghost">Лицензии и юридическая чистота</button>
+      </div>
+      <p class="small">Навыки снижают риск, ускоряют релизы и повышают доход.</p>
+    </div>
+
+    <div class="card">
+      <h3>Логи</h3>
+      <div id="log" class="log"></div>
+      <div class="row">
+        <button id="saveBtn" class="secondary">Сохранить</button>
+        <button id="loadBtn" class="ghost">Загрузить</button>
+        <button id="resetBtn" class="danger">Сброс</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="canvasWrap">
+    <canvas id="gameCanvas"></canvas>
+    <div id="tooltip" class="hidden"></div>
+  </div>
+
+  <aside id="rightbar">
+    <div class="card">
+      <h3>Модули (внутриигровые)</h3>
+      <div id="modulesShop"></div>
+    </div>
+
+    <div class="card">
+      <h3>Сборка и релиз</h3>
+      <div class="input-row">
+        <select id="selectedGame"></select>
+        <button id="startSprintBtn">Старт спринта</button>
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <button id="testArenaBtn" class="secondary">Тест арена (анимация)</button>
+        <button id="releaseBtn" class="ghost">Релиз мод‑пакета</button>
+      </div>
+      <p class="small">Тест арена покажет столкновения «модулей» и «анти‑дронов» и пример визуализации рисков.</p>
+      <div class="divider"></div>
+      <div>
+        <div class="row">
+          <div style="flex:1;">
+            <div class="row">
+              <span class="pill">Скорость разработки</span>
+              <span class="pill">Качество</span>
+              <span class="pill">Юридическая чистота</span>
+            </div>
+            <div class="meter"><div id="meterSpeed" class="green" style="width:35%;"></div></div>
+            <div class="meter" style="margin-top:6px;"><div id="meterQuality" class="orange" style="width:45%;"></div></div>
+            <div class="meter" style="margin-top:6px;"><div id="meterLegal" class="red" style="width:25%;"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <footer>
+    <div class="card">
+      <h3>Активный контракт</h3>
+      <div id="activeContract"></div>
+    </div>
+    <div class="card">
+      <h3>Пакет модулей</h3>
+      <div id="buildSet"></div>
+    </div>
+    <div class="card">
+      <h3>Свободные задачи</h3>
+      <div id="tasks"></div>
+    </div>
+  </footer>
+</div>
+
+<script>
+/* ============================
+   ВНИМАНИЕ: ВЫМЫШЛЕННАЯ ИГРА
+   ============================
+   Этот проект — сатирический менеджмент-симулятор.
+   Здесь нет реального кода читов, обходов античитов
+   или инструкций к незаконным действиям.
+   Вся механика — абстрактные «модули» и риски
+   в рамках игрового процесса.
+*/
+
+/* ============================
+   БАЗОВОЕ СОСТОЯНИЕ И ДАННЫЕ
+   ============================ */
+
+const state = {
+  money: 100,
+  reputation: 0,
+  risk: 0,              // 0..100 абстрактный показатель рисков
+  day: 1,
+  skills: {
+    perf: 0,            // Производительность
+    qa: 0,              // Качество
+    legal: 0,           // Юридическая чистота
+    security: 0,        // Безопасность
+    ux: 0               // Визуализация и UX
+  },
+  licenses: 0,          // Условные лицензии
+  auditScore: 0,        // ИТ-аудит
+  activeGameId: null,
+  buildModules: [],     // Модули, выбранные для сборки
+  tasks: [],
+  arenaRunning: false,
+  particles: [],
+  entities: [],
+  drones: [],
+  collisions: [],
+  tick: 0
+};
+
+const GAMES = (() => {
+  const names = [
+    "CSX", "Dotalike", "Rustland", "Fort Steel", "ValleyRift",
+    "Apexium", "OverRealm", "Rainbow Nine", "BattleRoyaleX",
+    "TactOps", "MilSim Frontier", "MOBA Prime", "Arena Edge",
+    "Kingdom Siege", "Cyber Arena", "Night Hunt", "Rogue Zone",
+    "Storm Ops", "Shard Clash", "QuakeNova", "VectorField",
+    "Ghost Ops", "Project Vanguard", "Titan Arena", "Redline",
+    "SkyFort", "Iron March", "ClashCore", "Neo Siege", "Echo Ops",
+    "Hazard Field", "Merc Front", "Omega Royale", "Arena Storm",
+    "Warp Tactics", "Signal Siege", "Pulse Arena", "Strike Rift",
+    "Core Clash", "Nova Run", "Shadow Arena", "Zero Vector",
+    "Urban Ops", "Wildlands", "Metal Arena", "Grid Siege",
+    "Quantum Ops", "Forge Royale", "Crystal Clash", "Prime Strike",
+    "Helix Ops"
+  ];
+  // Сгенерим 50 игр с разной популярностью, сложностью и доходом
+  return names.map((n, i) => {
+    const popularity = Math.round(60 + Math.random() * 40); // 60..100
+    const difficulty = Math.round(30 + Math.random() * 50); // 30..80
+    const payout = Math.round(40 + Math.random() * 120);    // $40..$160 за релиз
+    const antiRigidity = Math.round(30 + Math.random() * 60); // 30..90
+    const id = i;
+    return { id, name: n, popularity, difficulty, payout, antiRigidity };
+  });
+})();
+
+const MODULES = [
+  { id: "esp", name: "ESP визуал", cost: 20, risk: 5, quality: 8, speed: -2 },
+  { id: "bbox3d", name: "3D Box визуал", cost: 25, risk: 7, quality: 10, speed: -3 },
+  { id: "aimtrain", name: "Aimbot тренажёр", cost: 35, risk: 9, quality: 12, speed: -5 },
+  { id: "trigger", name: "Trigger ассистент", cost: 28, risk: 8, quality: 9, speed: -3 },
+  { id: "wallviz", name: "Wall визуал карта", cost: 26, risk: 7, quality: 10, speed: -3 },
+  { id: "glow", name: "Glow стилизация", cost: 18, risk: 4, quality: 6, speed: -1 },
+  { id: "overlay", name: "Overlay HUD", cost: 22, risk: 5, quality: 7, speed: -2 },
+  { id: "replay", name: "Replay анализ", cost: 30, risk: 4, quality: 14, speed: -4 },
+  { id: "mapheat", name: "Heatmap обучение", cost: 24, risk: 3, quality: 11, speed: -2 },
+  { id: "simAI", name: "AI бот тренировки", cost: 40, risk: 6, quality: 15, speed: -6 }
+];
+
+/* ============================
+   УТИЛИТЫ
+   ============================ */
+
+const $ = sel => document.querySelector(sel);
+const el = (tag, className, text) => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+const log = msg => {
+  const l = $("#log");
+  const time = new Date().toLocaleTimeString();
+  const line = document.createElement("div");
+  line.textContent = `[${time}] ${msg}`;
+  l.appendChild(line);
+  l.scrollTop = l.scrollHeight;
+};
+
+const formatMoney = v => `$${v}`;
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const rand = (min, max) => Math.random() * (max - min) + min;
+const chance = p => Math.random() < p;
+
+/* ============================
+   РЕНДЕР UI
+   ============================ */
+
+function renderTop() {
+  $("#money").textContent = formatMoney(state.money);
+  $("#rep").textContent = Math.round(state.reputation);
+  $("#risk").textContent = `${Math.round(state.risk)}%`;
+  $("#sprint").textContent = `День ${state.day}`;
+}
+
+function renderGames() {
+  const wrap = $("#gamesList");
+  wrap.innerHTML = "";
+  GAMES.forEach(g => {
+    const row = el("div", "item");
+    const left = el("div");
+    left.innerHTML = `
+      <div><strong>${g.name}</strong></div>
+      <div class="small">Популярность: ${g.popularity} · Сложность: ${g.difficulty} · Анти-жёсткость: ${g.antiRigidity}</div>
+      <div class="small">Выплата: ${formatMoney(g.payout)}</div>
+    `;
+    const controls = el("div", "controls");
+    const pick = el("button", "secondary", "Выбрать");
+    pick.onclick = () => {
+      state.activeGameId = g.id;
+      $("#selectedGame").value = g.id;
+      renderActiveContract();
+      log(`Выбран контракт: ${g.name}`);
+    };
+    controls.appendChild(pick);
+    row.appendChild(left);
+    row.appendChild(controls);
+    wrap.appendChild(row);
+  });
+
+  const sel = $("#selectedGame");
+  sel.innerHTML = "";
+  GAMES.forEach(g => {
+    const opt = el("option");
+    opt.value = g.id;
+    opt.textContent = g.name;
+    sel.appendChild(opt);
+  });
+  if (state.activeGameId !== null) sel.value = state.activeGameId;
+}
+
+function renderModulesShop() {
+  const wrap = $("#modulesShop");
+  wrap.innerHTML = "";
+  MODULES.forEach(m => {
+    const row = el("div", "item");
+    const info = el("div");
+    info.innerHTML = `
+      <div><strong>${m.name}</strong></div>
+      <div class="small">Цена: ${formatMoney(m.cost)} · Риск: ${m.risk} · Качество: +${m.quality} · Скорость: ${m.speed}</div>
+    `;
+    const controls = el("div", "controls");
+    const add = el("button", "", "Добавить в пакет");
+    add.onclick = () => {
+      if (state.money < m.cost) {
+        log(`Недостаточно средств для модуля: ${m.name}`);
+        return;
+      }
+      state.money -= m.cost;
+      state.buildModules.push({ ...m });
+      renderTop(); renderBuildSet();
+      log(`Модуль добавлен: ${m.name} (-${formatMoney(m.cost)})`);
+    };
+    controls.appendChild(add);
+    row.appendChild(info);
+    row.appendChild(controls);
+    wrap.appendChild(row);
+  });
+}
+
+function renderBuildSet() {
+  const wrap = $("#buildSet");
+  wrap.innerHTML = "";
+  if (!state.buildModules.length) {
+    wrap.textContent = "Пакет пуст. Добавь модули из правой панели.";
+    return;
+  }
+  state.buildModules.forEach((m, idx) => {
+    const row = el("div", "item");
+    const info = el("div");
+    info.innerHTML = `
+      <div><strong>${m.name}</strong></div>
+      <div class="small">Риск: ${m.risk} · Качество: +${m.quality} · Скорость: ${m.speed}</div>
+    `;
+    const controls = el("div", "controls");
+    const remove = el("button", "ghost", "Убрать");
+    remove.onclick = () => {
+      state.buildModules.splice(idx, 1);
+      renderBuildSet();
+      log(`Модуль убран: ${m.name}`);
+    };
+    controls.appendChild(remove);
+    row.appendChild(info);
+    row.appendChild(controls);
+    wrap.appendChild(row);
+  });
+}
+
+function renderActiveContract() {
+  const wrap = $("#activeContract");
+  wrap.innerHTML = "";
+  const g = GAMES.find(x => x.id === state.activeGameId);
+  if (!g) {
+    wrap.textContent = "Контракт не выбран.";
+    return;
+  }
+  const block = el("div", "item");
+  block.innerHTML = `
+    <div>
+      <div><strong>${g.name}</strong></div>
+      <div class="small">Сложность: ${g.difficulty} · Популярность: ${g.popularity}</div>
+      <div class="small">Выплата: ${formatMoney(g.payout)}</div>
+    </div>
+    <div class="controls">
+      <button class="secondary" id="dropContractBtn">Отменить</button>
+    </div>
+  `;
+  wrap.appendChild(block);
+  $("#dropContractBtn").onclick = () => {
+    state.activeGameId = null;
+    $("#selectedGame").value = "";
+    renderActiveContract();
+    log("Контракт отменён.");
+  };
+}
+
+function renderSkills() {
+  const wrap = $("#skills");
+  wrap.innerHTML = "";
+  const items = [
+    { id: "perf", label: "Производительность" },
+    { id: "qa", label: "Качество" },
+    { id: "legal", label: "Юридическая чистота" },
+    { id: "security", label: "Безопасность" },
+    { id: "ux", label: "UX/Визуал" }
+  ];
+  items.forEach(s => {
+    const pill = el("span", "pill");
+    pill.textContent = `${s.label}: ${state.skills[s.id]}`;
+    wrap.appendChild(pill);
+  });
+}
+
+function renderTasks() {
+  const wrap = $("#tasks");
+  wrap.innerHTML = "";
+  if (!state.tasks.length) {
+    wrap.textContent = "Нет задач. Запусти спринт, чтобы получить задачи.";
+    return;
+  }
+  state.tasks.forEach((t, idx) => {
+    const row = el("div", "item");
+    const info = el("div");
+    info.innerHTML = `
+      <div><strong>${t.name}</strong></div>
+      <div class="small">Тип: ${t.type} · Сложность: ${t.diff} · Награда: ${formatMoney(t.reward)}</div>
+      <div class="small">Прогресс: ${Math.round(t.progress)}%</div>
+    `;
+    const controls = el("div", "controls");
+    const doBtn = el("button", "secondary", "Выполнить");
+    doBtn.onclick = () => workTask(idx);
+    const dropBtn = el("button", "ghost", "Снять");
+    dropBtn.onclick = () => {
+      state.tasks.splice(idx, 1);
+      renderTasks();
+      log(`Задача снята: ${t.name}`);
+    };
+    controls.appendChild(doBtn);
+    controls.appendChild(dropBtn);
+    row.appendChild(info);
+    row.appendChild(controls);
+    wrap.appendChild(row);
+  });
+}
+
+/* ============================
+   ЛОГИКА СПРИНТОВ И ЗАДАЧ
+   ============================ */
+
+function startSprint() {
+  if (state.activeGameId === null) {
+    log("Сначала выбери контракт.");
+    return;
+  }
+  // Генерация задач на спринт
+  const g = GAMES.find(x => x.id === state.activeGameId);
+  const base = g ? g.difficulty : 50;
+  const tasksCount = 3 + Math.floor(Math.random() * 3);
+  state.tasks = [];
+  for (let i = 0; i < tasksCount; i++) {
+    const t = {
+      name: `Спринт задача #${state.day}.${i+1}`,
+      type: ["Код", "Тесты", "Визуал", "Рефактор"][Math.floor(Math.random()*4)],
+      diff: Math.round(base * (0.6 + Math.random()*0.8)),
+      reward: Math.round(20 + Math.random()*60),
+      progress: 0
+    };
+    state.tasks.push(t);
+  }
+  state.day++;
+  renderTasks();
+  renderTop();
+  log(`Старт спринта для ${g.name}: создано задач — ${tasksCount}`);
+}
+
+function workTask(idx) {
+  const t = state.tasks[idx];
+  if (!t) return;
+  const speed = 10 + state.skills.perf*3 + (state.auditScore>0?2:0) - (state.buildModules.length*1);
+  const qualityBoost = state.skills.qa*2 + state.skills.ux*1;
+  const legalBoost = state.skills.legal*3 + state.licenses*2;
+  const riskDelta = Math.max(0, (t.diff/100) - legalBoost*0.02 - state.skills.security*0.02);
+
+  t.progress = clamp(t.progress + speed, 0, 100);
+  state.risk = clamp(state.risk + riskDelta*4 - state.auditScore*0.5, 0, 100);
+
+  // Шанс инцидента при высоком риске (игровой)
+  if (state.risk > 70 && chance(0.15)) {
+    const fine = Math.round(10 + Math.random()*30);
+    state.money = Math.max(0, state.money - fine);
+    state.reputation = Math.max(0, state.reputation - Math.round(5 + Math.random()*10));
+    log(`Инцидент риска. Потеря ${formatMoney(fine)} и репутации.`);
+    burstParticles(16, { x: canvas.width*0.5, y: 40 }, "#ff5d5d");
+  }
+
+  if (t.progress >= 100) {
+    state.money += t.reward;
+    state.reputation += Math.round(3 + qualityBoost*0.2);
+    log(`Задача выполнена: ${t.name} +${formatMoney(t.reward)} · Репутация +${Math.round(3+qualityBoost*0.2)}`);
+    state.tasks.splice(idx, 1);
+  }
+
+  renderTasks();
+  renderTop();
+  updateMeters();
+}
+
+/* ============================
+   УЧЕБА, АУДИТ, ЛИЦЕНЗИИ
+   ============================ */
+
+function learn() {
+  if (state.money < 15) { log("Нужно $15 для обучения."); return; }
+  state.money -= 15;
+  const keys = Object.keys(state.skills);
+  const pick = keys[Math.floor(Math.random()*keys.length)];
+  state.skills[pick] += 1;
+  log(`Обучение завершено. Навык «${pick}» теперь ${state.skills[pick]}.`);
+  renderTop(); renderSkills(); updateMeters();
+}
+
+function audit() {
+  if (state.money < 25) { log("Нужно $25 для аудита."); return; }
+  state.money -= 25;
+  state.auditScore = clamp(state.auditScore + 10, 0, 100);
+  state.risk = clamp(state.risk - 8, 0, 100);
+  log("Проведён аудит безопасности: риск снижен.");
+  renderTop(); updateMeters();
+}
+
+function license() {
+  if (state.money < 40) { log("Нужно $40 для лицензий."); return; }
+  state.money -= 40;
+  state.licenses += 1;
+  state.risk = clamp(state.risk - 10, 0, 100);
+  log("Оформлены условные лицензии: риск снижен.");
+  renderTop(); updateMeters();
+}
+
+/* ============================
+   РЕЛИЗ ПАКЕТА
+   ============================ */
+
+function release() {
+  if (state.activeGameId === null) { log("Нет выбранного контракта."); return; }
+  if (!state.buildModules.length) { log("Пакет пуст, добавь модули."); return; }
+
+  const g = GAMES.find(x => x.id === state.activeGameId);
+  const totalQuality = state.buildModules.reduce((a,b)=>a+b.quality,0) + state.skills.qa*4 + state.skills.ux*3;
+  const totalRisk = state.buildModules.reduce((a,b)=>a+b.risk,0) - state.skills.legal*5 - state.auditScore*0.2 - state.skills.security*5;
+  const speedPenalty = state.buildModules.reduce((a,b)=>a + Math.abs(b.speed), 0);
+  const payout = Math.round(g.payout + totalQuality*0.6 - speedPenalty*0.3 + state.skills.perf*2);
+
+  state.risk = clamp(state.risk + g.antiRigidity*0.15 + totalRisk*0.5, 0, 100);
+
+  let finalPayout = payout;
+  let repGain = Math.round(totalQuality*0.1 + g.popularity*0.05);
+  if (state.risk > 65) {
+    const penalty = Math.round(rand(10, 40));
+    finalPayout = Math.max(0, finalPayout - penalty);
+    repGain = Math.max(0, repGain - Math.round(penalty*0.2));
+    log(`Высокий риск ударил по релизу. Штраф: ${formatMoney(penalty)}.`);
+    burstParticles(20, { x: canvas.width*0.5, y: 80 }, "#ff9f43");
+  }
+
+  state.money += finalPayout;
+  state.reputation += repGain;
+  log(`Релиз для ${g.name}: доход ${formatMoney(finalPayout)} · репутация +${repGain}.`);
+
+  // Очистка пакета после релиза
+  state.buildModules = [];
+  renderBuildSet(); renderTop(); updateMeters();
+}
+
+/* ============================
+   МЕТРЫ
+   ============================ */
+
+function updateMeters() {
+  const speedVal = clamp(35 + state.skills.perf*5 - state.buildModules.length*2, 0, 100);
+  const qualityVal = clamp(45 + state.skills.qa*6 + state.skills.ux*4, 0, 100);
+  const legalVal = clamp(25 + state.skills.legal*8 + state.auditScore*0.5 + state.licenses*12, 0, 100);
+  $("#meterSpeed").style.width = `${speedVal}%`;
+  $("#meterQuality").style.width = `${qualityVal}%`;
+  $("#meterLegal").style.width = `${legalVal}%`;
+}
+
+/* ============================
+   CANVAS: АРЕНА, АНИМАЦИИ, КОЛЛИЗИИ
+   ============================ */
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let tooltip = document.getElementById("tooltip");
+
+function resizeCanvas() {
+  canvas.width = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+function makeEntity(type, x, y) {
+  return {
+    type, x, y,
+    vx: rand(-2,2), vy: rand(-2,2),
+    r: rand(8, 16),
+    color: type === "module" ? "#4f8cff" : "#ff5d5d",
+    life: 1,
+    label: type === "module" ? randomModuleLabel() : randomDroneLabel()
+  };
+}
+
+function randomModuleLabel() {
+  const names = MODULES.map(m => m.name);
+  return names[Math.floor(Math.random()*names.length)];
+}
+function randomDroneLabel() {
+  const labels = ["Анти-дрон A", "Анти-дрон B", "Анти-дрон C", "Сканер", "Монитор"];
+  return labels[Math.floor(Math.random()*labels.length)];
+}
+
+function spawnArena() {
+  state.entities = [];
+  state.drones = [];
+  const countModules = 8 + Math.floor(Math.random()*6);
+  const countDrones = 5 + Math.floor(Math.random()*4);
+
+  for (let i=0;i<countModules;i++){
+    state.entities.push(makeEntity("module", rand(40, canvas.width-40), rand(80, canvas.height-40)));
+  }
+  for (let i=0;i<countDrones;i++){
+    state.drones.push(makeEntity("drone", rand(40, canvas.width-40), rand(80, canvas.height-40)));
+  }
+  state.collisions = [];
+  state.arenaRunning = true;
+  log("Тест арена запущена.");
+}
+
+function stopArena() {
+  state.arenaRunning = false;
+  log("Тест арена остановлена.");
+}
+
+function updateArena(dt) {
+  const friction = 0.99;
+  const bounce = 0.9;
+
+  // Обновление модулей
+  state.entities.forEach(e => {
+    e.vx *= friction; e.vy *= friction;
+    e.x += e.vx; e.y += e.vy;
+
+    // Границы
+    if (e.x < e.r) { e.x = e.r; e.vx = Math.abs(e.vx)*bounce; }
+    if (e.x > canvas.width-e.r) { e.x = canvas.width-e.r; e.vx = -Math.abs(e.vx)*bounce; }
+    if (e.y < e.r+50) { e.y = e.r+50; e.vy = Math.abs(e.vy)*bounce; }
+    if (e.y > canvas.height-e.r) { e.y = canvas.height-e.r; e.vy = -Math.abs(e.vy)*bounce; }
+  });
+
+  // Обновление дронов (слабая тяга к центру)
+  state.drones.forEach(d => {
+    const cx = canvas.width/2, cy = canvas.height/2;
+    const ax = (cx - d.x) * 0.0009;
+    const ay = (cy - d.y) * 0.0009;
+    d.vx = clamp(d.vx + ax, -3, 3);
+    d.vy = clamp(d.vy + ay, -3, 3);
+    d.x += d.vx; d.y += d.vy;
+
+    if (d.x < d.r) { d.x = d.r; d.vx = Math.abs(d.vx)*bounce; }
+    if (d.x > canvas.width-d.r) { d.x = canvas.width-d.r; d.vx = -Math.abs(d.vx)*bounce; }
+    if (d.y < d.r+50) { d.y = d.r+50; d.vy = Math.abs(d.vy)*bounce; }
+    if (d.y > canvas.height-d.r) { d.y = canvas.height-d.r; d.vy = -Math.abs(d.vy)*bounce; }
+  });
+
+  // Коллизии (модули vs дроны)
+  for (let i=0;i<state.entities.length;i++){
+    for (let j=0;j<state.drones.length;j++){
+      const a = state.entities[i], b = state.drones[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx,dy);
+      const minDist = a.r + b.r;
+      if (dist < minDist) {
+        // Разделим по нормали
+        const nx = dx / (dist || 1), ny = dy / (dist || 1);
+        const overlap = minDist - dist;
+        a.x -= nx * overlap * 0.5;
+        a.y -= ny * overlap * 0.5;
+        b.x += nx * overlap * 0.5;
+        b.y += ny * overlap * 0.5;
+
+        // Упругий обмен импульсами
+        const pvx = a.vx, pvy = a.vy;
+        a.vx = b.vx * bounce;
+        a.vy = b.vy * bounce;
+        b.vx = pvx * bounce;
+        b.vy = pvy * bounce;
+
+        // Событие столкновения
+        state.collisions.push({ x: (a.x+b.x)/2, y: (a.y+b.y)/2, t: performance.now() });
+        burstParticles(8, { x: (a.x+b.x)/2, y: (a.y+b.y)/2 }, "#98f5e1");
+
+        // Влияние на риск (игровое)
+        const riskHit = rand(0.5, 2.5);
+        state.risk = clamp(state.risk + riskHit - state.skills.security*0.2 - state.auditScore*0.05, 0, 100);
+      }
+    }
+  }
+
+  // Партиклы
+  state.particles = state.particles.filter(p => {
+    p.life -= dt*0.0015;
+    p.x += p.vx; p.y += p.vy;
+    return p.life > 0;
+  });
+
+  // Тултип позиционируем если активен
+}
+
+function drawArena() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Заголовок зоны
+  ctx.fillStyle = "#0b0f16";
+  ctx.fillRect(0,0,canvas.width,50);
+  ctx.fillStyle = "#9aa7bd";
+  ctx.font = "12px sans-serif";
+  ctx.fillText("Тест арена: визуальные модули vs анти‑дроны (фиктивная симуляция)", 14, 24);
+
+  // Модули
+  state.entities.forEach(e => {
+    const grd = ctx.createRadialGradient(e.x, e.y, e.r*0.2, e.x, e.y, e.r);
+    grd.addColorStop(0, e.color);
+    grd.addColorStop(1, "#0c1322");
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI*2);
+    ctx.fill();
+
+    // Тень label
+    ctx.fillStyle = "rgba(230,237,247,0.8)";
+    ctx.font = "11px sans-serif";
+    ctx.fillText(e.label, e.x - e.r, e.y - e.r - 8);
+  });
+
+  // Дроны
+  state.drones.forEach(d => {
+    ctx.strokeStyle = d.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,93,93,0.18)";
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r*0.6, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ff9f43";
+    ctx.font = "11px sans-serif";
+    ctx.fillText(d.label, d.x - d.r, d.y - d.r - 8);
+  });
+
+  // Коллизии вспышки
+  state.collisions = state.collisions.filter(c => (performance.now() - c.t) < 200);
+  state.collisions.forEach(c => {
+    ctx.fillStyle = "rgba(152,245,225,0.6)";
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 4, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  // Партиклы
+  state.particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0.05, p.life);
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+    ctx.globalAlpha = 1.0;
+  });
+
+  // Плашка риска
+  const riskBarW = 180;
+  const riskVal = clamp(state.risk, 0, 100);
+  ctx.fillStyle = "#0d1525";
+  ctx.fillRect(canvas.width - riskBarW - 16, 12, riskBarW, 10);
+  ctx.fillStyle = riskVal < 50 ? "#28c76f" : (riskVal < 75 ? "#ff9f43" : "#ea5455");
+  ctx.fillRect(canvas.width - riskBarW - 16, 12, (riskVal/100)*riskBarW, 10);
+  ctx.fillStyle = "#9aa7bd";
+  ctx.font = "11px sans-serif";
+  ctx.fillText(`Риск: ${Math.round(riskVal)}%`, canvas.width - riskBarW - 16, 34);
+}
+
+function burstParticles(n, origin, color = "#4f8cff") {
+  for (let i=0; i<n; i++){
+    state.particles.push({
+      x: origin.x, y: origin.y,
+      vx: rand(-2,2), vy: rand(-2,2),
+      life: 1, size: rand(2,4), color
+    });
+  }
+}
+
+/* ============================
+   ИНТЕРАКТИВНОСТЬ АРЕНЫ
+   ============================ */
+
+canvas.addEventListener("mousemove", e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  // Найдём ближайший объект
+  let closest = null, distMin = 24;
+  [...state.entities, ...state.drones].forEach(o => {
+    const d = Math.hypot(o.x - mx, o.y - my);
+    if (d < distMin) { closest = o; distMin = d; }
+  });
+
+  if (closest) {
+    tooltip.classList.remove("hidden");
+    tooltip.style.left = `${e.clientX}px`;
+    tooltip.style.top = `${e.clientY}px`;
+    tooltip.textContent = `${closest.type === "module" ? "Модуль" : "Анти‑дрон"} · ${closest.label}`;
+  } else {
+    tooltip.classList.add("hidden");
+  }
+});
+
+canvas.addEventListener("click", e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  // Щелчок добавляет импульс ближайшему объекту
+  let closest = null, distMin = Infinity;
+  [...state.entities, ...state.drones].forEach(o => {
+    const d = Math.hypot(o.x - mx, o.y - my);
+    if (d < distMin) { closest = o; distMin = d; }
+  });
+  if (closest) {
+    closest.vx += rand(-3,3);
+    closest.vy += rand(-3,3);
+    burstParticles(12, { x: closest.x, y: closest.y });
+  }
+});
+
+/* ============================
+   ИГРОВОЙ ЦИКЛ
+   ============================ */
+
+let lastTime = performance.now();
+function loop() {
+  const now = performance.now();
+  const dt = now - lastTime;
+  lastTime = now;
+  state.tick += dt;
+
+  if (state.arenaRunning) {
+    updateArena(dt);
+    drawArena();
+  } else {
+    // Когда арена не запущена — рисуем заглушку
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = "#0b0f16";
+    ctx.fillRect(0,0,canvas.width,50);
+    ctx.fillStyle = "#9aa7bd";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("Нажми «Тест арена», чтобы увидеть анимации и коллизии.", 14, 24);
+
+    // Лёгкая анимация заднего плана
+    if (state.particles.length < 60 && chance(0.02)) {
+      burstParticles(6, { x: rand(0, canvas.width), y: rand(0, canvas.height) }, "#24324a");
+    }
+    state.particles = state.particles.filter(p => {
+      p.life -= dt*0.001;
+      p.x += p.vx; p.y += p.vy;
+      return p.life > 0;
+    });
+    state.particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0.05, p.life*0.3);
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+      ctx.globalAlpha = 1.0;
+    });
+  }
+
+  requestAnimationFrame(loop);
+}
+
+/* ============================
+   СОХРАНЕНИЕ
+   ============================ */
+
+function save() {
+  const data = {
+    money: state.money,
+    reputation: state.reputation,
+    risk: state.risk,
+    day: state.day,
+    skills: state.skills,
+    licenses: state.licenses,
+    auditScore: state.auditScore,
+    activeGameId: state.activeGameId
+  };
+  localStorage.setItem("modsmith_save", JSON.stringify(data));
+  log("Сохранение выполнено.");
+}
+function load() {
+  const s = localStorage.getItem("modsmith_save");
+  if (!s) { log("Нет сохранения."); return; }
+  try {
+    const data = JSON.parse(s);
+    Object.assign(state, data);
+    renderTop(); renderSkills(); renderActiveContract(); updateMeters();
+    log("Сохранение загружено.");
+  } catch(e) {
+    log("Ошибка загрузки сохранения.");
+  }
+}
+function reset() {
+  state.money = 100;
+  state.reputation = 0;
+  state.risk = 0;
+  state.day = 1;
+  state.skills = { perf:0, qa:0, legal:0, security:0, ux:0 };
+  state.licenses = 0;
+  state.auditScore = 0;
+  state.activeGameId = null;
+  state.buildModules = [];
+  state.tasks = [];
+  renderTop(); renderSkills(); renderActiveContract(); renderBuildSet(); renderTasks(); updateMeters();
+  log("Прогресс сброшен.");
+}
+
+/* ============================
+   ИНИЦИАЛИЗАЦИЯ
+   ============================ */
+
+function init() {
+  renderTop();
+  renderGames();
+  renderModulesShop();
+  renderActiveContract();
+  renderBuildSet();
+  renderSkills();
+  renderTasks();
+  updateMeters();
+
+  $("#startSprintBtn").onclick = startSprint;
+  $("#testArenaBtn").onclick = () => {
+    if (state.arenaRunning) { stopArena(); } else { spawnArena(); }
+  };
+  $("#releaseBtn").onclick = release;
+
+  $("#learnBtn").onclick = learn;
+  $("#auditBtn").onclick = audit;
+  $("#licenseBtn").onclick = license;
+
+  $("#saveBtn").onclick = save;
+  $("#loadBtn").onclick = load;
+  $("#resetBtn").onclick = reset;
+
+  loop();
+}
+
+init();
+
+/* ============================
+   ДОП. ГЕЙМ-ДИЗАЙН «ИМБОВОСТЬ»
+   ============================ */
+
+// Ивенты редкой удачи: «Имба-момент», повышающий доход и визуальные эффекты.
+setInterval(() => {
+  if (chance(0.07)) {
+    const bonus = Math.round(rand(12, 48));
+    state.money += bonus;
+    state.reputation += Math.round(rand(3, 9));
+    log(`Имба‑момент: вдохновение команды! +${formatMoney(bonus)} и +репутация.`);
+    burstParticles(30, { x: rand(canvas.width*0.2, canvas.width*0.8), y: rand(60, canvas.height*0.8) }, "#7bd88f");
+    renderTop();
+  }
+}, 6000);
+
+// Редкий «предупредительный сигнал» при высоком риске
+setInterval(() => {
+  if (state.risk > 75 && chance(0.25)) {
+    log("Предупреждение: высокий риск. Проведи аудит и оформи лицензии.");
+    burstParticles(16, { x: canvas.width*0.5, y: 60 }, "#ea5455");
+  }
+}, 5000);
+
+</script>
+</body>
+</html>
